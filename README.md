@@ -65,19 +65,29 @@ FastAPI (uvicorn, port 8000)
 git clone https://github.com/RodrigoOBC/farm-task-lab.git farm-task-lab
 cd farm-task-lab
 
-# 2. Backend
+# 2. MongoDB (from the repository root)
+docker compose up -d
+docker compose ps
+
+# 3. Backend
 cd backend
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 DB_URL="mongodb://localhost:27017/" DB_NAME="farm_intro" uvicorn main:app --reload
 # API ready at http://localhost:8000  •  Swagger UI at http://localhost:8000/docs
 
-# 3. Frontend (new terminal)
+# 4. Frontend (new terminal)
 cd ../frontend
 npm install
 npm start
 # UI ready at http://localhost:3000
 ```
+
+The Compose service is intended for local development: MongoDB has no authentication
+and is exposed only on `127.0.0.1:27017`. Its data is stored in the `mongodb-data`
+Docker volume. Run `docker compose down` from the repository root to stop the
+container; the volume and its data are retained. The API connects using
+`DB_URL=mongodb://localhost:27017/` and `DB_NAME=farm_intro` as shown above.
 
 ## Run in Codespaces / Dev Container
 
@@ -103,7 +113,33 @@ From this fork on GitHub, select **Code → Codespaces → Create codespace on m
 | PUT    | `/task/{id}` | Update a task        |
 | DELETE | `/task/{id}` | Delete a task        |
 
-Full interactive docs: `http://localhost:8000/docs`
+Full interactive docs: `http://localhost:8000/docs`; OpenAPI schema:
+`http://localhost:8000/openapi.json`. The Swagger UI documents request fields,
+examples, responses, and errors for each endpoint. Tasks use `_id`, `name`, optional
+`description`, `status`, `priority`, `tags`, `due_date`, and `completed`; tags are optional, normalized to lowercase, and limited to five unique values of 2–30 characters. `due_date` uses `YYYY-MM-DD`, accepts today, and returns calculated `is_overdue` without persisting it. The list endpoint returns at most 100 tasks without a guaranteed order.
+
+The list endpoint supports `status`, `priority`, `tag`, `search`, and `overdue` query filters. Filters combine with AND. `search` performs case-insensitive partial matching against title and description. Invalid enum or boolean values return HTTP 422; no matches return HTTP 200 with `[]`.
+
+List responses use `{items, pagination}`. Pagination defaults to `page=1` and
+`limit=10`; `limit` accepts 1–100. Use `sort_by=title|priority|due_date|created_at`
+and `sort_order=asc|desc`. Default ordering is `created_at` descending. Filters
+and ordering run before pagination. Legacy tasks without `created_at` receive the
+UTC migration timestamp recorded when the API starts.
+
+Errors use `{code, message, details}`. Validation errors return `422` with field,
+message, and type in `details`. Missing resources return `404`; malformed task
+identifiers return `400`; business conflicts return `409`; unexpected failures
+return generic `500` responses without internal details.
+
+On creation `name` is required; on partial updates it may be omitted, but cannot
+be null. Names are trimmed and must contain 3–100 characters. Descriptions are
+optional and limited to 500 characters. Unknown fields are rejected, and invalid
+requests return HTTP 422 without changing stored tasks. For partial updates, a
+null description or completion status is ignored; an empty description clears it.
+
+**Known issue:** deleting an existing task currently removes it but may return
+`500` instead of the intended empty `204` response. Check whether the task still
+exists before retrying. This issue is also documented in Swagger.
 
 ## Project Structure
 
@@ -131,11 +167,18 @@ farm-task-lab/
 # Runtime (no MongoDB needed)
 python tests/test_runtime.py
 
+# OpenAPI and HTTP behavior (no MongoDB needed; install pytest and httpx2)
+pip install pytest httpx2
+pytest tests/test_api_docs.py tests/test_task_models.py -v
+
+# Frontend validation (no MongoDB needed)
+node --test frontend/src/taskValidation.test.mjs
+
 # Integration (requires MongoDB)
 MONGODB_URI="mongodb://localhost:27017/" pytest tests/test_integration.py -v
 ```
 
-CI runs both test suites on every push using a `mongo:latest` service container — no Atlas secrets needed.
+CI runs the backend and frontend tests and builds the frontend on every push; integration tests use a `mongo:latest` service container — no Atlas secrets needed.
 
 ## Why MongoDB?
 

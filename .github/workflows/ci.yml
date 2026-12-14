@@ -116,7 +116,19 @@ jobs:
           fi
 
       - name: Install integration test dependencies
-        run: pip install pytest pymongo pydantic-settings
+        run: pip install -r backend/requirements.txt pytest httpx2
+
+      - name: Test API documentation and HTTP behavior
+        run: pytest tests/test_api_docs.py tests/test_task_models.py -v
+
+      - name: Test frontend validation
+        run: node --test frontend/src/taskValidation.test.mjs
+
+      - name: Build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
 
       - name: Run integration tests
         env:
