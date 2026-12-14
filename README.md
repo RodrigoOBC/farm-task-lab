@@ -1,10 +1,18 @@
-# FARM Stack To-Do App
+# FARM Task Lab
 
-A full-stack task manager built with **FastAPI**, **React**, and **MongoDB** — the FARM stack. Demonstrates async CRUD operations from a React frontend through a FastAPI backend to a MongoDB collection. Run MongoDB locally with Docker Compose and start the backend and frontend on your host.
+A task-management app built with **FastAPI**, **React** and **MongoDB**, adapted by Rodrigo Cabral as a hands-on lab for API development and testing.
 
-[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/mongodb-developer/FARM-Intro)
+Forked from MongoDB Developer Relations’ [FARM Stack To-Do App](https://github.com/mongodb-developer/FARM-Intro). The original project provides the full-stack CRUD example; the branches below contain the lab additions.
 
----
+## Choose a branch
+
+| Branch | What you can try |
+| --- | --- |
+| `main` | The original task CRUD baseline with FastAPI, React and MongoDB. The setup below is for this branch. |
+| [Swagger lab](https://github.com/RodrigoOBC/farm-task-lab/tree/doc/0001-doc-swagger) | Expanded OpenAPI documentation with request examples, responses and known error cases. |
+| [Task API lab](https://github.com/RodrigoOBC/farm-task-lab/tree/feature/US-002/validao-dos-dados-das-tarefas) | Status, priority, tags, due-date validation, filtering, sorting and pagination. Use the README on that branch for setup and API behavior. |
+
+The task API lab is the suggested target for practicing Playwright API tests. The app and the reusable test template are separate projects.
 
 ## Get Started with MongoDB Atlas
 
@@ -54,8 +62,8 @@ FastAPI (uvicorn, port 8000)
 
 ```bash
 # 1. Clone
-git clone https://github.com/mongodb-developer/FARM-Intro
-cd FARM-Intro
+git clone https://github.com/RodrigoOBC/farm-task-lab.git farm-task-lab
+cd farm-task-lab
 
 # 2. MongoDB (from the repository root)
 docker compose up -d
@@ -83,7 +91,7 @@ container; the volume and its data are retained. The API connects using
 
 ## Run in Codespaces / Dev Container
 
-Click **Open in GitHub Codespaces** above — MongoDB Atlas Local starts automatically and the backend seed runs on container start. No local install required.
+From this fork on GitHub, select **Code → Codespaces → Create codespace on main**. To use a lab branch, switch to that branch first.
 
 ## Environment Variables
 
@@ -136,7 +144,7 @@ exists before retrying. This issue is also documented in Swagger.
 ## Project Structure
 
 ```
-FARM-Intro/
+farm-task-lab/
 ├── backend/
 │   ├── main.py                  # FastAPI app + lifespan (DB connect/close)
 │   ├── config/                  # pydantic-settings config
