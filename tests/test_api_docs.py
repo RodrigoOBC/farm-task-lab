@@ -1,5 +1,6 @@
 """Check the OpenAPI contract and HTTP behavior without a MongoDB server."""
 
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from uuid import UUID
@@ -363,8 +364,6 @@ def test_task_filters_are_combined_and_search_is_case_insensitive(api):
 
 def test_pagination_sorting_and_filter_totals(api):
     client, tasks = api
-    from datetime import datetime, timedelta, timezone
-
     base = datetime(2026, 1, 1, tzinfo=timezone.utc)
     for index in range(25):
         tasks.documents[str(index)] = {
@@ -404,8 +403,6 @@ def test_pagination_sorting_and_filter_totals(api):
 
 def test_filter_empty_invalid_and_overdue_results(api):
     client, tasks = api
-    from datetime import datetime, timedelta, timezone
-
     tasks.documents.update(
         {
             "late": {
@@ -437,22 +434,22 @@ def test_filter_empty_invalid_and_overdue_results(api):
     assert client.get("/task/?tag=%20").status_code == 422
 
 
+def tomorrow_utc():
+    return (datetime.now(timezone.utc).date() + timedelta(days=1)).isoformat()
+
+
 def test_due_date_is_persisted_as_datetime(api):
     client, tasks = api
     response = client.post(
         "/task/",
-        json={"name": "With deadline", "due_date": "2026-12-01"},
+        json={"name": "With deadline", "due_date": tomorrow_utc()},
     )
-    assert response.status_code == 201
-    from datetime import datetime
-
+    assert response.status_code == 201, response.text
     assert isinstance(tasks.documents[response.json()["_id"]]["due_date"], datetime)
 
 
 def test_is_overdue_is_calculated_and_completed_tasks_are_not_overdue(api):
     client, tasks = api
-    from datetime import datetime, timedelta, timezone
-
     tasks.documents.update(
         {
             "late": {
@@ -477,7 +474,8 @@ def test_is_overdue_is_calculated_and_completed_tasks_are_not_overdue(api):
 
 def test_due_date_can_be_removed_without_removing_task(api):
     client, tasks = api
-    created = client.post("/task/", json={"name": "Deadline", "due_date": "2026-12-01"})
+    created = client.post("/task/", json={"name": "Deadline", "due_date": tomorrow_utc()})
+    assert created.status_code == 201, created.text
     task_id = created.json()["_id"]
     assert client.put(f"/task/{task_id}", json={"due_date": None}).status_code == 200
     assert "due_date" not in tasks.documents[task_id]
