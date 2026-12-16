@@ -169,6 +169,10 @@ New tasks always start in `pending`. Allowed status transitions are
 `completed → pending`; keeping the current status is also allowed. The legacy
 `completed` response field mirrors `status` and cannot bypass these rules.
 
+## Training exercises
+
+See [how to use the isolated exercise branches](docs/training-exercises.md).
+
 ## Simulated login for training
 
 Send `POST /auth/login` with JSON `{"code":"farm-demo"}`. The demo returns
