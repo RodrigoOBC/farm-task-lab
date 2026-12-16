@@ -143,7 +143,7 @@ def _is_overdue(task):
             due_date = date.fromisoformat(due_date[:10])
         except ValueError:
             return False
-    return due_date < datetime.now(timezone.utc).date()
+    return due_date <= datetime.now(timezone.utc).date()
 
 
 def _effective_status(task):
