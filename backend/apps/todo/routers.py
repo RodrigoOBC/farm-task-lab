@@ -698,9 +698,9 @@ async def update_task(
 async def delete_task(id: TaskId, request: Request):
     if not valid_task_id(id):
         return error_response(400, message="Invalid task identifier")
-    delete_result = await request.app.mongodb["tasks"].delete_one({"_id": id})
+    existing = await request.app.mongodb["tasks"].find_one({"_id": id})
 
-    if delete_result.deleted_count == 1:
+    if existing is not None:
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     raise HTTPException(status_code=404, detail=f"Task {id} not found")
