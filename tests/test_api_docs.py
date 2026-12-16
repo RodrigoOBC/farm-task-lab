@@ -741,3 +741,36 @@ def test_partial_update_and_legacy_description(api):
     assert (
         client.put("/task/legacy", json={"description": ""}).json()["description"] == ""
     )
+
+
+def test_simulated_login_and_public_task_listing(api):
+    client, _ = api
+    response = client.post("/auth/login", json={"code": "farm-demo"})
+    assert response.status_code == 200
+    assert response.json() == {
+        "access_token": "farm-training-fake-token",
+        "token_type": "bearer",
+    }
+    assert client.get("/task/").status_code == 200
+
+    response = client.post("/auth/login", json={"code": "wrong"})
+    assert response.status_code == 401
+    assert response.json() == {
+        "code": "UNAUTHORIZED",
+        "message": "Invalid demo code",
+        "details": [],
+    }
+
+
+@pytest.mark.parametrize("payload", [{}, {"code": 123}, {"code": ""}, {"code": "farm-demo", "extra": True}])
+def test_simulated_login_validates_input(api, payload):
+    client, _ = api
+    response = client.post("/auth/login", json=payload)
+    assert response.status_code == 422
+    assert response.json()["code"] == "VALIDATION_ERROR"
+
+
+def test_simulated_login_is_in_openapi(api):
+    client, _ = api
+    routes = client.get("/openapi.json").json()["paths"]
+    assert {"200", "401", "422"} <= routes["/auth/login"]["post"]["responses"].keys()

@@ -61,6 +61,10 @@ class RuntimeTest(unittest.TestCase):
         todo_routers.router = router
         sys.modules["apps.todo.routers"] = todo_routers
 
+        demo_auth = types.ModuleType("apps.demo_auth")
+        demo_auth.router = APIRouter()
+        sys.modules["apps.demo_auth"] = demo_auth
+
         target = Path(__file__).resolve().parents[1] / "backend" / "main.py"
         spec = importlib.util.spec_from_file_location("farm_intro_main", target)
         cls.mod = importlib.util.module_from_spec(spec)

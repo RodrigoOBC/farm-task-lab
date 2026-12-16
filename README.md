@@ -24,7 +24,7 @@ This example connects to MongoDB Atlas, the fully managed cloud database. [Regis
 - Async FastAPI backend with `AsyncMongoClient` (pymongo 4.x)
 - React 18 frontend with Ant Design 5 timeline UI
 - Auto-refreshing task list (polling every second)
-- Seed-free: tasks persist in MongoDB across restarts
+- Starts without demo data by default; a reproducible training dataset is optional
 - Swagger UI at `/docs` for interactive API exploration
 
 ## Tech Stack
@@ -89,6 +89,30 @@ Docker volume. Run `docker compose down` from the repository root to stop the
 container; the volume and its data are retained. The API connects using
 `DB_URL=mongodb://localhost:27017/` and `DB_NAME=farm_intro` as shown above.
 
+## Optional training data
+
+From the repository root, start the local MongoDB with `docker compose up -d`
+and use a Python environment with `backend/requirements.txt` installed:
+
+```bash
+APP_ENV=development python -m scripts.training_data seed --db-name farm_training
+APP_ENV=development python -m scripts.training_data reset --db-name farm_training --confirm-reset
+```
+
+**Reset deletes all tasks in the named training database** before restoring
+the fixtures. Use a separate database, for example `farm_training_alex`, for
+each learner or parallel run. The command connects only to local MongoDB
+(`127.0.0.1`; optionally set `--mongo-port`), requires `APP_ENV=development`
+or `test`, and refuses database names outside `farm_training[_<name>]`.
+It does not expose an HTTP endpoint.
+
+Set `DB_NAME=farm_training` (or the selected training database) when starting
+the backend to see the 36 fictional tasks. Repeating `seed` does not overwrite
+existing records or create duplicates. Both commands accept
+`--reference-date YYYY-MM-DD` for repeatable timestamps; the default is today's
+UTC date. When testing whether a task is overdue, the API evaluates against its
+current UTC clock.
+
 ## Run in Codespaces / Dev Container
 
 From this fork on GitHub, select **Code → Codespaces → Create codespace on main**. To use a lab branch, switch to that branch first.
@@ -144,6 +168,20 @@ New tasks always start in `pending`. Allowed status transitions are
 `pending → in_progress`, `in_progress → completed|pending`, and
 `completed → pending`; keeping the current status is also allowed. The legacy
 `completed` response field mirrors `status` and cannot bypass these rules.
+
+## Training exercises
+
+See [how to use the isolated exercise branches](docs/training-exercises.md).
+
+## Simulated login for training
+
+Send `POST /auth/login` with JSON `{"code":"farm-demo"}`. The demo returns
+HTTP 200 with `{"access_token":"farm-training-fake-token","token_type":"bearer"}`.
+A different code returns 401; malformed requests return 422.
+
+This is a fixture for practicing API tests. The token is fixed, is not a JWT,
+and grants no permissions. The existing task endpoints remain public. Do not
+send any real credential to this endpoint.
 
 ## Project Structure
 

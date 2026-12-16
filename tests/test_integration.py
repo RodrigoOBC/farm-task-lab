@@ -118,3 +118,25 @@ def test_task_not_found(db):
     """Tasks collection: querying a non-existent task returns None."""
     tasks = db["tasks"]
     assert tasks.find_one({"_id": "nonexistent-id"}) is None
+
+
+def test_training_seed_is_idempotent_and_reset_restores_fixtures(db):
+    from datetime import date
+    from scripts.training_data import apply_tasks, build_tasks
+
+    collection = db["training_seed_test"]
+    tasks = build_tasks(date(2026, 12, 16))
+    assert apply_tasks(collection, tasks) == 36
+    assert apply_tasks(collection, tasks) == 0
+    assert collection.count_documents({}) == 36
+
+    collection.update_one({"_id": tasks[0]["_id"]}, {"$set": {"name": "Edited"}})
+    collection.insert_one({"_id": "student-task"})
+    assert apply_tasks(collection, tasks) == 0
+    assert collection.find_one({"_id": tasks[0]["_id"]})["name"] == "Edited"
+    assert collection.count_documents({}) == 37
+
+    assert apply_tasks(collection, tasks, reset=True) == 36
+    assert collection.find_one({"_id": tasks[0]["_id"]})["name"] == tasks[0]["name"]
+    assert collection.find_one({"_id": "student-task"}) is None
+    assert collection.count_documents({}) == 36
