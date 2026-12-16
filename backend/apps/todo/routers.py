@@ -487,7 +487,7 @@ async def list_tasks(
     collection = request.app.mongodb["tasks"]
     total_items = await collection.count_documents(query)
     direction = 1 if sort_order is SortOrder.asc else -1
-    skip = (page - 1) * limit
+    skip = page - 1
     sort_field = {
         TaskSortField.title: "name",
         TaskSortField.priority: "priority",
