@@ -137,9 +137,13 @@ optional and limited to 500 characters. Unknown fields are rejected, and invalid
 requests return HTTP 422 without changing stored tasks. For partial updates, a
 null description or completion status is ignored; an empty description clears it.
 
-**Known issue:** deleting an existing task currently removes it but may return
-`500` instead of the intended empty `204` response. Check whether the task still
-exists before retrying. This issue is also documented in Swagger.
+Deleting an existing task returns `204` with an empty body. A subsequent lookup
+returns `404`.
+
+New tasks always start in `pending`. Allowed status transitions are
+`pending → in_progress`, `in_progress → completed|pending`, and
+`completed → pending`; keeping the current status is also allowed. The legacy
+`completed` response field mirrors `status` and cannot bypass these rules.
 
 ## Project Structure
 

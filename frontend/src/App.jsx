@@ -84,6 +84,14 @@ function App() {
         setServerError("")
     }
 
+    const statusOptions = editingId === null
+        ? [{ value: "pending", label: "Pendente" }]
+        : status === "pending"
+            ? [{ value: "pending", label: "Pendente" }, { value: "in_progress", label: "Em andamento" }]
+            : status === "in_progress"
+                ? [{ value: "in_progress", label: "Em andamento" }, { value: "completed", label: "Concluída" }, { value: "pending", label: "Pendente" }]
+                : [{ value: "completed", label: "Concluída" }, { value: "pending", label: "Pendente" }]
+
     const saveTask = async (event) => {
         event.preventDefault()
         const validation = validateTask(name, description)
@@ -145,11 +153,11 @@ function App() {
     }
 
     const timelineItems = [...tasks].reverse().map((task) => ({
-        dot: task.completed ? <CheckCircleOutlined /> : <MinusCircleOutlined />,
-        color: task.completed ? "green" : "blue",
+        dot: task.status === "completed" ? <CheckCircleOutlined /> : <MinusCircleOutlined />,
+        color: task.status === "completed" ? "green" : "blue",
         children: (
             <div>
-                <span style={task.completed ? { textDecoration: "line-through", color: "green" } : undefined}>
+                <span style={task.status === "completed" ? { textDecoration: "line-through", color: "green" } : undefined}>
                     {task.name} <small>({task._id})</small>
                 </span>
                 {task.description && <div>{task.description}</div>}
@@ -175,7 +183,7 @@ function App() {
                     <Input.TextArea id="task-description" value={description} onChange={(event) => setDescription(event.target.value)} aria-invalid={Boolean(errors.description)} aria-describedby={errors.description ? "description-error" : undefined} />
                     {errors.description && <div id="description-error" role="alert">{errors.description}</div>}
                     <label htmlFor="task-status">Status</label>
-                    <Select id="task-status" value={status} onChange={setStatus} options={[{ value: "pending", label: "Pendente" }, { value: "in_progress", label: "Em andamento" }, { value: "completed", label: "Concluída" }]} />
+                    <Select id="task-status" value={status} onChange={setStatus} options={statusOptions} disabled={editingId === null} />
                     <label htmlFor="task-priority">Prioridade</label>
                     <Select id="task-priority" value={priority} onChange={setPriority} options={[{ value: "low", label: "Baixa" }, { value: "medium", label: "Média" }, { value: "high", label: "Alta" }]} />
                     <label htmlFor="task-tags">Tags, separadas por vírgula (até 5)</label>

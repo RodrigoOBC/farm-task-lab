@@ -3,14 +3,23 @@ import math
 from typing import Annotated, Optional
 import re
 
-from fastapi import APIRouter, Body, Path, Query, Request, HTTPException, status
+from fastapi import (
+    APIRouter,
+    Body,
+    Path,
+    Query,
+    Request,
+    HTTPException,
+    Response,
+    status,
+)
 from fastapi.responses import JSONResponse
 from fastapi.encoders import jsonable_encoder
 
 from errors import ErrorResponse, error_response, valid_task_id
 from .models import (
+    CreateTaskModel,
     SortOrder,
-    TaskModel,
     TaskPriority,
     TaskSortField,
     TaskStatus,
@@ -27,7 +36,6 @@ TASK_EXAMPLE = {
     "status": "pending",
     "priority": "medium",
     "tags": ["compras"],
-    "due_date": "2026-12-01",
     "is_overdue": False,
     "created_at": "2026-11-30T12:00:00Z",
 }
@@ -37,6 +45,7 @@ TASK_SCHEMA = {
         "_id",
         "name",
         "completed",
+        "status",
         "priority",
         "is_overdue",
         "created_at",
@@ -125,7 +134,7 @@ def _due_date_datetime(value):
 
 def _is_overdue(task):
     due_date = task.get("due_date")
-    if due_date is None or task.get("completed", False):
+    if due_date is None or _effective_status(task) == TaskStatus.completed.value:
         return False
     if isinstance(due_date, datetime):
         due_date = due_date.astimezone(timezone.utc).date()
@@ -137,8 +146,22 @@ def _is_overdue(task):
     return due_date < datetime.now(timezone.utc).date()
 
 
+def _effective_status(task):
+    status_value = task.get("status")
+    if status_value in {item.value for item in TaskStatus}:
+        return status_value
+    return (
+        TaskStatus.completed.value
+        if task.get("completed", False)
+        else TaskStatus.pending.value
+    )
+
+
 def task_response(task):
     result = jsonable_encoder(task)
+    effective_status = _effective_status(task)
+    result["status"] = effective_status
+    result["completed"] = effective_status == TaskStatus.completed.value
     result.setdefault("priority", "medium")
     result.setdefault("tags", [])
     if task.get("created_at") is not None:
@@ -166,8 +189,12 @@ NOT_FOUND_RESPONSE = {
         "application/json": {
             "schema": {
                 "type": "object",
-                "required": ["detail"],
-                "properties": {"detail": {"type": "string"}},
+                "required": ["code", "message", "details"],
+                "properties": {
+                    "code": {"type": "string"},
+                    "message": {"type": "string"},
+                    "details": {"type": "array"},
+                },
             },
             "example": {
                 "code": "RESOURCE_NOT_FOUND",
@@ -239,8 +266,8 @@ TaskId = Annotated[
         "`description` é opcional e aceita até 500 caracteres. Campos desconhecidos são rejeitados. "
         "`priority` é opcional e assume `medium`; valores aceitos: `low`, `medium` e `high`. "
         "`tags` é opcional, aceita até cinco tags de 2 a 30 caracteres e normaliza os valores para minúsculas. "
-        "`completed` é opcional e assume "
-        "`false`. `_id` é opcional: se omitido, um UUID v4 é gerado; também é "
+        "Toda tarefa nova começa com `status=pending` e `completed=false`; o envio de "
+        "outro estado é rejeitado. `_id` é opcional: se omitido, um UUID v4 é gerado; também é "
         "possível enviar uma string própria em `_id` ou `id`, sem validação do "
         "formato UUID. Um identificador duplicado pode causar erro do servidor."
     ),
@@ -262,7 +289,7 @@ TaskId = Annotated[
 )
 async def create_task(
     request: Request,
-    task: TaskModel = Body(
+    task: CreateTaskModel = Body(
         ...,
         openapi_examples={
             "gerar_id": {
@@ -274,7 +301,10 @@ async def create_task(
                     "tags": ["compras", "casa"],
                 },
             },
-            "informar_id": {"summary": "Informar identificador", "value": TASK_EXAMPLE},
+            "informar_id": {
+                "summary": "Informar identificador",
+                "value": {"_id": TASK_EXAMPLE["_id"], "name": TASK_EXAMPLE["name"]},
+            },
         },
     ),
 ):
@@ -386,7 +416,26 @@ async def list_tasks(
     query = {}
     clauses = []
     if status_filter is not None:
-        clauses.append({"status": status_filter.value})
+        if status_filter is TaskStatus.pending:
+            clauses.append(
+                {
+                    "$or": [
+                        {"status": TaskStatus.pending.value},
+                        {"status": {"$exists": False}, "completed": False},
+                    ]
+                }
+            )
+        elif status_filter is TaskStatus.completed:
+            clauses.append(
+                {
+                    "$or": [
+                        {"status": TaskStatus.completed.value},
+                        {"status": {"$exists": False}, "completed": True},
+                    ]
+                }
+            )
+        else:
+            clauses.append({"status": status_filter.value})
     if priority is not None:
         clauses.append({"priority": priority.value})
     if tag is not None:
@@ -523,11 +572,13 @@ async def show_task(id: TaskId, request: Request):
     "/{id}",
     summary="Atualizar uma tarefa",
     description=(
-        "Atualiza parcialmente `name`, `description`, `priority`, `tags` e/ou `completed`. O título informado "
+        "Atualiza parcialmente `name`, `description`, `priority`, `tags` e/ou `status`. O título informado "
         "deve ter 3 a 100 caracteres após remover espaços externos e não pode ser null; "
         "a descrição pode ter até 500 caracteres; `tags` aceita até cinco valores únicos de 2 a 30 caracteres "
         "e normaliza letras minúsculas. Campos desconhecidos são rejeitados. "
         "Campos omitidos e valores null de `description` ou `completed` são ignorados. "
+        "As transições permitidas são `pending -> in_progress`, `in_progress -> completed|pending` "
+        "e `completed -> pending`; manter o mesmo status também é permitido. "
         "Uma lista vazia em `tags` remove todas as tags e null em `due_date` remove o prazo. "
         "Um objeto vazio ou sem alterações retorna "
         "a tarefa existente; não é possível alterar o identificador por esta rota."
@@ -559,10 +610,10 @@ async def update_task(
     task: UpdateTaskModel = Body(
         ...,
         openapi_examples={
-            "concluir": {
-                "summary": "Concluir tarefa e alterar prioridade",
+            "iniciar": {
+                "summary": "Iniciar tarefa",
                 "value": {
-                    "completed": True,
+                    "status": "in_progress",
                     "priority": "high",
                 },
             },
@@ -573,8 +624,39 @@ async def update_task(
     if not valid_task_id(id):
         return error_response(400, message="Invalid task identifier")
     supplied = task.model_dump(exclude_unset=True)
+    existing_task = await request.app.mongodb["tasks"].find_one({"_id": id})
+    if existing_task is None:
+        raise HTTPException(status_code=404, detail=f"Task {id} not found")
+
+    requested_status = supplied.get("status")
+    if requested_status is None and "completed" in supplied:
+        requested_status = (
+            TaskStatus.completed if supplied["completed"] else TaskStatus.pending
+        )
+    current_status = TaskStatus(_effective_status(existing_task))
+    if requested_status is not None:
+        allowed_transitions = {
+            TaskStatus.pending: {TaskStatus.pending, TaskStatus.in_progress},
+            TaskStatus.in_progress: {
+                TaskStatus.in_progress,
+                TaskStatus.completed,
+                TaskStatus.pending,
+            },
+            TaskStatus.completed: {TaskStatus.completed, TaskStatus.pending},
+        }
+        if requested_status not in allowed_transitions[current_status]:
+            return error_response(
+                409,
+                message=f"Invalid status transition: {current_status.value} to {requested_status.value}",
+            )
+
     due_date_was_removed = "due_date" in supplied and supplied["due_date"] is None
     task = {key: value for key, value in supplied.items() if value is not None}
+    if requested_status is not None:
+        task.pop("status", None)
+        task.pop("completed", None)
+        task["status"] = requested_status.value
+        task["completed"] = requested_status is TaskStatus.completed
     if "due_date" in task:
         task["due_date"] = _due_date_datetime(task["due_date"])
     update_operations = {}
@@ -584,17 +666,6 @@ async def update_task(
         update_operations["$unset"] = {"due_date": ""}
 
     if update_operations:
-        if "status" in task:
-            existing_for_transition = await request.app.mongodb["tasks"].find_one(
-                {"_id": id}
-            )
-            if existing_for_transition is not None:
-                current_status = existing_for_transition.get("status", "pending")
-                if current_status == "completed" and task["status"] != "completed":
-                    return error_response(
-                        409,
-                        message="Completed tasks cannot return to an earlier status",
-                    )
         update_result = await request.app.mongodb["tasks"].update_one(
             {"_id": id}, update_operations
         )
@@ -605,12 +676,7 @@ async def update_task(
             ) is not None:
                 return task_response(updated_task)
 
-    if (
-        existing_task := await request.app.mongodb["tasks"].find_one({"_id": id})
-    ) is not None:
-        return task_response(existing_task)
-
-    raise HTTPException(status_code=404, detail=f"Task {id} not found")
+    return task_response(existing_task)
 
 
 @router.delete(
@@ -618,22 +684,13 @@ async def update_task(
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Excluir uma tarefa",
     description=(
-        "Exclui permanentemente a tarefa identificada. A resposta pretendida é "
-        "204, sem corpo. **Problema conhecido:** atualmente, após excluir uma "
-        "tarefa existente, a construção da resposta falha e pode resultar em 500. "
-        "Nesse caso a tarefa já foi excluída; consultar antes de tentar novamente."
+        "Exclui permanentemente a tarefa identificada e retorna 204 sem corpo."
     ),
     responses={
-        204: {
-            "description": "Resposta pretendida para exclusão bem-sucedida, sem corpo."
-        },
+        204: {"description": "Tarefa excluída com sucesso, sem corpo."},
         404: NOT_FOUND_RESPONSE,
         400: {
             "description": "Identificador da tarefa inválido.",
-            "model": ErrorResponse,
-        },
-        500: {
-            "description": "Erro interno sem detalhes sensíveis.",
             "model": ErrorResponse,
         },
     },
@@ -644,6 +701,6 @@ async def delete_task(id: TaskId, request: Request):
     delete_result = await request.app.mongodb["tasks"].delete_one({"_id": id})
 
     if delete_result.deleted_count == 1:
-        return JSONResponse(status_code=status.HTTP_204_NO_CONTENT)
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     raise HTTPException(status_code=404, detail=f"Task {id} not found")

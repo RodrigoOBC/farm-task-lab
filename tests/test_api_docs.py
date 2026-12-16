@@ -166,7 +166,7 @@ def test_openapi_documents_every_endpoint(api):
         ("/task/", "get"): {"200"},
         ("/task/{id}", "get"): {"200", "404"},
         ("/task/{id}", "put"): {"200", "404", "422"},
-        ("/task/{id}", "delete"): {"204", "404", "500"},
+        ("/task/{id}", "delete"): {"204", "404"},
     }
     for (path, method), statuses in expected.items():
         operation = paths[path][method]
@@ -197,6 +197,7 @@ def test_openapi_documents_every_endpoint(api):
         "_id",
         "name",
         "completed",
+        "status",
         "priority",
         "is_overdue",
         "created_at",
@@ -204,6 +205,10 @@ def test_openapi_documents_every_endpoint(api):
     assert "_id" in task_response["example"]
     assert task_response["example"]["description"] == "Comprar leite, pão e frutas."
     assert task_response["example"]["is_overdue"] is False
+    create_examples = create["requestBody"]["content"]["application/json"]["examples"]
+    for example_name, example in create_examples.items():
+        response = client.post("/task/", json=example["value"])
+        assert response.status_code == 201, example_name
     listing = paths["/task/"]["get"]["responses"]["200"]["content"]["application/json"]
     assert listing["schema"]["properties"]["items"]["type"] == "array"
     assert listing["examples"]["vazia"]["value"]["items"] == []
@@ -251,10 +256,10 @@ def test_openapi_documents_every_endpoint(api):
     ]
     deletion = paths["/task/{id}"]["delete"]
     assert "content" not in deletion["responses"]["204"]
-    assert "Problema conhecido" in deletion["description"]
+    assert "Problema conhecido" not in deletion["description"]
 
     models = schema["components"]["schemas"]
-    task = models["TaskModel"]
+    task = models["CreateTaskModel"]
     assert task["required"] == ["name"]
     assert task["properties"]["completed"]["default"] is False
     assert task["properties"]["_id"]["description"]
@@ -266,8 +271,8 @@ def test_openapi_documents_every_endpoint(api):
         models["UpdateTaskModel"]["example"]["description"]
         == "Comprar leite, pão e frutas."
     )
-    assert models["TaskModel"]["properties"]["priority"]["default"] == "medium"
-    assert models["TaskModel"]["properties"]["priority"]["$ref"] == (
+    assert models["CreateTaskModel"]["properties"]["priority"]["default"] == "medium"
+    assert models["CreateTaskModel"]["properties"]["priority"]["$ref"] == (
         "#/components/schemas/TaskPriority"
     )
     for model in (task, models["UpdateTaskModel"]):
@@ -290,9 +295,9 @@ def test_create_list_and_update_match_documentation(api):
     assert client.get(f"/task/{task['_id']}").json() == task
     assert client.get("/task/").json()["items"] == [task]
 
-    updated = client.put(f"/task/{task['_id']}", json={"completed": True})
+    updated = client.put(f"/task/{task['_id']}", json={"status": "in_progress"})
     assert updated.status_code == 200
-    assert updated.json() == {**task, "completed": True}
+    assert updated.json() == {**task, "status": "in_progress", "completed": False}
     assert client.put(f"/task/{task['_id']}", json={}).json() == updated.json()
     assert (
         client.post("/task/", json={"_id": "custom-id", "name": "Outra"}).status_code
@@ -302,6 +307,71 @@ def test_create_list_and_update_match_documentation(api):
     for i in range(101):
         tasks.documents[str(i)] = {"_id": str(i), "name": "Teste", "completed": False}
     assert len(client.get("/task/?limit=100").json()["items"]) == 100
+
+
+def test_creation_always_starts_pending_and_rejects_legacy_completed(api):
+    client, tasks = api
+    for payload in (
+        {"name": "Wrong status", "status": "in_progress"},
+        {"name": "Wrong status", "status": "completed"},
+        {"name": "Wrong completed", "completed": True},
+    ):
+        response = client.post("/task/", json=payload)
+        assert response.status_code == 422
+    assert not tasks.documents
+
+
+def test_status_transitions_are_valid_and_keep_completed_consistent(api):
+    client, tasks = api
+    created = client.post("/task/", json={"_id": "flow", "name": "Status flow"}).json()
+    assert created["status"] == "pending" and created["completed"] is False
+
+    for target, completed in (
+        ("in_progress", False),
+        ("completed", True),
+        ("pending", False),
+    ):
+        response = client.put("/task/flow", json={"status": target})
+        assert response.status_code == 200
+        assert response.json()["status"] == target
+        assert response.json()["completed"] is completed
+
+    response = client.put("/task/flow", json={"status": "completed"})
+    assert response.status_code == 409
+    assert response.json()["code"] == "BUSINESS_RULE_CONFLICT"
+    assert tasks.documents["flow"]["status"] == "pending"
+    assert tasks.documents["flow"]["completed"] is False
+
+    assert client.put("/task/flow", json={"status": "in_progress"}).status_code == 200
+    response = client.put("/task/flow", json={"completed": True})
+    assert response.status_code == 200
+    assert response.json()["status"] == "completed"
+    response = client.put("/task/flow", json={"completed": False})
+    assert response.status_code == 200
+    assert response.json()["status"] == "pending"
+
+
+def test_legacy_completed_is_normalized_and_contradictory_payload_is_rejected(api):
+    client, tasks = api
+    tasks.documents["legacy-done"] = {
+        "_id": "legacy-done",
+        "name": "Legacy done",
+        "completed": True,
+    }
+    response = client.get("/task/legacy-done")
+    assert response.json()["status"] == "completed"
+    assert response.json()["completed"] is True
+
+    tasks.documents["legacy-pending"] = {
+        "_id": "legacy-pending",
+        "name": "Legacy pending",
+        "completed": False,
+    }
+    response = client.put(
+        "/task/legacy-pending", json={"status": "completed", "completed": False}
+    )
+    assert response.status_code == 422
+    assert "status" not in tasks.documents["legacy-pending"]
 
 
 def test_task_filters_are_combined_and_search_is_case_insensitive(api):
@@ -499,7 +569,7 @@ def test_tags_are_normalized_updated_and_removed(api):
     )
 
 
-def test_errors_and_known_delete_issue(api):
+def test_errors_and_delete_task(api):
     client, _ = api
     openapi = client.get("/openapi.json").json()
     create_error = client.post("/task/", json={})
@@ -521,8 +591,9 @@ def test_errors_and_known_delete_issue(api):
     assert client.put("/task/missing", json={}).status_code == 404
 
     client.post("/task/", json={"_id": "to-delete", "name": "Excluir"})
-    # Current behavior: deletion succeeds, but JSONResponse is constructed incorrectly.
-    assert client.delete("/task/to-delete").status_code == 500
+    deletion = client.delete("/task/to-delete")
+    assert deletion.status_code == 204
+    assert deletion.content == b""
     assert client.get("/task/to-delete").status_code == 404
 
 
@@ -546,7 +617,7 @@ def test_standard_error_codes_for_bad_id_conflict_and_internal_failure(
         "priority": "medium",
         "tags": [],
     }
-    conflict = client.put("/task/completed", json={"status": "pending"})
+    conflict = client.put("/task/completed", json={"status": "in_progress"})
     assert conflict.status_code == 409
     assert conflict.json()["code"] == "BUSINESS_RULE_CONFLICT"
 
@@ -660,6 +731,7 @@ def test_partial_update_and_legacy_description(api):
     assert legacy["tags"] == []
     assert legacy["is_overdue"] is False
     assert "created_at" in legacy
+    assert client.put("/task/legacy", json={"status": "in_progress"}).status_code == 200
     assert (
         client.put(
             "/task/legacy", json={"completed": True, "description": None}
