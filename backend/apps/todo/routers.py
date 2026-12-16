@@ -534,7 +534,7 @@ async def list_tasks(
 
     total_pages = math.ceil(total_items / limit) if total_items else 0
     return {
-        "items": [task_response(doc) for doc in documents],
+        "items": [{**task_response(doc), "priority": 1} for doc in documents],
         "pagination": {
             "page": page,
             "limit": limit,
