@@ -64,7 +64,7 @@ FARM-Intro/
 - **Pydantic v2**: use `model_config = ConfigDict(...)` and `json_schema_extra`; never `class Config`
 - **Lifespan**: DB init/teardown lives in the `@asynccontextmanager lifespan(app)` function in `main.py`; never use `@app.on_event`
 - **appName**: the pymongo client is always created with `appName="farm-intro-api"`
-- **No seed script**: tasks are created by users; the integration tests create and clean up their own data
+- **Opt-in training data**: use `python -m scripts.training_data` only with a dedicated local training database. Integration tests create and clean up their own data.
 - **Collection name**: `tasks` in the database specified by `DB_NAME`
 - **Task `_id`**: UUID string (not ObjectId) — see EDD.md
 
