@@ -659,6 +659,7 @@ async def update_task(
         task["completed"] = requested_status is TaskStatus.completed
     if "due_date" in task:
         task["due_date"] = _due_date_datetime(task["due_date"])
+    task.pop("priority", None)
     update_operations = {}
     if task:
         update_operations["$set"] = task
