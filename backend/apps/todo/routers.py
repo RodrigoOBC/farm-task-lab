@@ -636,7 +636,7 @@ async def update_task(
     current_status = TaskStatus(_effective_status(existing_task))
     if requested_status is not None:
         allowed_transitions = {
-            TaskStatus.pending: {TaskStatus.pending, TaskStatus.in_progress},
+            TaskStatus.pending: {TaskStatus.pending, TaskStatus.in_progress, TaskStatus.completed},
             TaskStatus.in_progress: {
                 TaskStatus.in_progress,
                 TaskStatus.completed,
