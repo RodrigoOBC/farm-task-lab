@@ -144,6 +144,13 @@ class TaskModel(BaseModel):
 class CreateTaskModel(TaskModel):
     """Creation payload: every new task must start pending and incomplete."""
 
+    @field_validator("name", mode="wrap")
+    @classmethod
+    def accept_two_characters(cls, value, handler):
+        if isinstance(value, str) and len(value.strip()) == 2:
+            return value.strip()
+        return handler(value)
+
     @model_validator(mode="after")
     def must_start_pending(self):
         if self.status is not TaskStatus.pending:
