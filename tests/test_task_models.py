@@ -8,7 +8,7 @@ import pytest
 from pydantic import ValidationError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
-from apps.todo.models import TaskModel, TaskPriority, UpdateTaskModel
+from apps.todo.models import CreateTaskModel, TaskModel, TaskPriority, UpdateTaskModel
 
 
 @pytest.mark.parametrize("model", [TaskModel, UpdateTaskModel])
@@ -81,3 +81,18 @@ def test_tags_default_normalization_and_limits():
     ]:
         with pytest.raises(ValidationError):
             TaskModel(name="abc", tags=tags)
+
+
+def test_creation_status_is_always_pending():
+    assert CreateTaskModel(name="abc").status.value == "pending"
+    with pytest.raises(ValidationError):
+        CreateTaskModel(name="abc", status="in_progress")
+    with pytest.raises(ValidationError):
+        CreateTaskModel(name="abc", completed=True)
+
+
+def test_update_status_and_completed_must_agree():
+    assert UpdateTaskModel(status="in_progress", completed=False)
+    assert UpdateTaskModel(status="completed", completed=True)
+    with pytest.raises(ValidationError):
+        UpdateTaskModel(status="completed", completed=False)

@@ -2,7 +2,13 @@ from datetime import date, datetime, timezone
 from enum import Enum
 from typing import Annotated, List, Optional
 import uuid
-from pydantic import BaseModel, Field, StringConstraints, field_validator
+from pydantic import (
+    BaseModel,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 from pydantic import ConfigDict
 
 TaskName = Annotated[
@@ -81,7 +87,6 @@ class TaskModel(BaseModel):
                 "status": "pending",
                 "priority": "medium",
                 "tags": ["compras"],
-                "due_date": "2026-12-01",
                 "created_at": "2026-11-30T12:00:00Z",
             }
         },
@@ -136,6 +141,18 @@ class TaskModel(BaseModel):
     _normalize_tags = field_validator("tags", mode="before")(normalize_tags)
 
 
+class CreateTaskModel(TaskModel):
+    """Creation payload: every new task must start pending and incomplete."""
+
+    @model_validator(mode="after")
+    def must_start_pending(self):
+        if self.status is not TaskStatus.pending:
+            raise ValueError("new tasks must start with status pending")
+        if self.completed:
+            raise ValueError("new tasks must start with completed false")
+        return self
+
+
 class UpdateTaskModel(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -143,11 +160,9 @@ class UpdateTaskModel(BaseModel):
             "example": {
                 "name": "Comprar alimentos",
                 "description": "Comprar leite, pão e frutas.",
-                "completed": True,
-                "status": "completed",
+                "status": "in_progress",
                 "priority": "high",
                 "tags": ["compras"],
-                "due_date": "2026-12-01",
             }
         },
     )
@@ -187,3 +202,11 @@ class UpdateTaskModel(BaseModel):
 
     _validate_due_date = field_validator("due_date", mode="before")(validate_due_date)
     _normalize_tags = field_validator("tags", mode="before")(normalize_tags)
+
+    @model_validator(mode="after")
+    def completed_and_status_must_agree(self):
+        if self.status is not None and self.completed is not None:
+            expected = self.status is TaskStatus.completed
+            if self.completed != expected:
+                raise ValueError("completed must match status")
+        return self
