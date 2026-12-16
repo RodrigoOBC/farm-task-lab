@@ -437,7 +437,11 @@ async def list_tasks(
         else:
             clauses.append({"status": status_filter.value})
     if priority is not None:
-        clauses.append({"priority": priority.value})
+        priority_clause = {"priority": priority.value}
+        if status_filter is None:
+            clauses.append(priority_clause)
+        else:
+            clauses[0] = {"$or": [clauses[0], priority_clause]}
     if tag is not None:
         if not tag.strip():
             raise HTTPException(status_code=422, detail="tag must not be blank")
