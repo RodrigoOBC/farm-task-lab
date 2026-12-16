@@ -169,6 +169,16 @@ New tasks always start in `pending`. Allowed status transitions are
 `completed → pending`; keeping the current status is also allowed. The legacy
 `completed` response field mirrors `status` and cannot bypass these rules.
 
+## Simulated login for training
+
+Send `POST /auth/login` with JSON `{"code":"farm-demo"}`. The demo returns
+HTTP 200 with `{"access_token":"farm-training-fake-token","token_type":"bearer"}`.
+A different code returns 401; malformed requests return 422.
+
+This is a fixture for practicing API tests. The token is fixed, is not a JWT,
+and grants no permissions. The existing task endpoints remain public. Do not
+send any real credential to this endpoint.
+
 ## Project Structure
 
 ```

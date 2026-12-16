@@ -6,6 +6,7 @@ import uvicorn
 from pymongo import AsyncMongoClient
 from config import settings
 
+from apps.demo_auth import router as demo_auth_router
 from apps.todo.routers import router as todo_router
 
 try:
@@ -60,6 +61,7 @@ if HTTPException is not None:
     app.add_exception_handler(Exception, unhandled_exception_handler)
 
 app.include_router(todo_router, tags=["tasks"], prefix="/task")
+app.include_router(demo_auth_router)
 
 
 if __name__ == "__main__":
