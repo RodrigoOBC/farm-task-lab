@@ -2,17 +2,17 @@
 
 A task-management app built with **FastAPI**, **React** and **MongoDB**, adapted by Rodrigo Cabral as a hands-on lab for API development and testing.
 
-Forked from MongoDB Developer Relations’ [FARM Stack To-Do App](https://github.com/mongodb-developer/FARM-Intro). The original project provides the full-stack CRUD example; the branches below contain the lab additions.
+Forked from MongoDB Developer Relations’ [FARM Stack To-Do App](https://github.com/mongodb-developer/FARM-Intro). The original project provides the full-stack CRUD example; this fork extends the task API for hands-on testing.
 
 ## Choose a branch
 
 | Branch | What you can try |
 | --- | --- |
-| `main` | The original task CRUD baseline with FastAPI, React and MongoDB. The setup below is for this branch. |
+| `main` | Current lab and recommended Playwright target: task CRUD, status, priority, tags, due-date validation, filtering, sorting and pagination. |
 | [Swagger lab](https://github.com/RodrigoOBC/farm-task-lab/tree/doc/0001-doc-swagger) | Expanded OpenAPI documentation with request examples, responses and known error cases. |
-| [Task API lab](https://github.com/RodrigoOBC/farm-task-lab/tree/feature/US-002/validao-dos-dados-das-tarefas) | Status, priority, tags, due-date validation, filtering, sorting and pagination. Use the README on that branch for setup and API behavior. |
+| [Task API lab](https://github.com/RodrigoOBC/farm-task-lab/tree/feature/US-002/validao-dos-dados-das-tarefas) | Development branch that introduced the expanded task API, now merged into `main`. |
 
-The task API lab is the suggested target for practicing Playwright API tests. The app and the reusable test template are separate projects.
+Use `main` for practicing Playwright API tests; the setup below is for that branch. The app and the reusable test template are separate projects.
 
 ## Get Started with MongoDB Atlas
 
@@ -116,9 +116,9 @@ From this fork on GitHub, select **Code → Codespaces → Create codespace on m
 Full interactive docs: `http://localhost:8000/docs`; OpenAPI schema:
 `http://localhost:8000/openapi.json`. The Swagger UI documents request fields,
 examples, responses, and errors for each endpoint. Tasks use `_id`, `name`, optional
-`description`, `status`, `priority`, `tags`, `due_date`, and `completed`; tags are optional, normalized to lowercase, and limited to five unique values of 2–30 characters. `due_date` uses `YYYY-MM-DD`, accepts today, and returns calculated `is_overdue` without persisting it. The list endpoint returns at most 100 tasks without a guaranteed order.
+`description`, `status`, `priority`, `tags`, `due_date`, and `completed`; tags are optional, normalized to lowercase, and limited to five unique values of 2–30 characters. `due_date` uses `YYYY-MM-DD`, accepts today, and returns calculated `is_overdue` without persisting it.
 
-The list endpoint supports `status`, `priority`, `tag`, `search`, and `overdue` query filters. Filters combine with AND. `search` performs case-insensitive partial matching against title and description. Invalid enum or boolean values return HTTP 422; no matches return HTTP 200 with `[]`.
+The list endpoint supports `status`, `priority`, `tag`, `search`, and `overdue` query filters. Filters combine with AND. `search` performs case-insensitive partial matching against title and description. Invalid enum or boolean values return HTTP 422; no matches return HTTP 200 with an empty `items` array and pagination metadata.
 
 List responses use `{items, pagination}`. Pagination defaults to `page=1` and
 `limit=10`; `limit` accepts 1–100. Use `sort_by=title|priority|due_date|created_at`
